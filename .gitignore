@@ -1,0 +1,10 @@
+.env
+*.sqlite3
+*.bak
+__pycache__/
+*.pyc
+venv/
+.venv/
+*.xlsx
+*.csv
+*.zip
