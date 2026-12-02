@@ -1,0 +1,232 @@
+{% load static l10n %}<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Análise de Fundos · Icatu Vanguarda</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'dashboard/style.css' %}">
+</head>
+<body>
+{% localize off %}
+<header class="topo">
+  <div class="topo-inner">
+    <div class="topo-marca">
+      <img src="{% static 'dashboard/logo_icatu.png' %}" alt="Icatu Vanguarda" class="logo">
+      <span class="topo-divisor"></span>
+      <h1>Análise de Fundos</h1>
+    </div>
+    <div class="topo-direita">
+      {% if dados %}<span class="topo-data">Dados até <strong>{{ dados.dt_ref_fmt }}</strong></span>{% endif %}
+      <a href="{% url 'icatu' %}" class="btn btn-claro" style="text-decoration: none;">Icatu</a>
+      <span class="topo-usuario">{{ user.get_full_name|default:user.username }}</span>
+      <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-claro">Sair</button>
+      </form>
+    </div>
+  </div>
+</header>
+
+<main class="conteudo">
+  {% if erro %}
+    <div class="aviso" role="alert">{{ erro }}</div>
+  {% elif not dados %}
+    <div class="aviso" role="alert">A base de dados não retornou registros.</div>
+  {% endif %}
+
+  <section class="cards">
+    <div class="card stat">
+      <span class="stat-rotulo">Fundos analisados</span>
+      <span class="stat-valor">{{ dados.cards.n_fundos|default:"–" }}</span>
+    </div>
+    <div class="card stat">
+      <span class="stat-rotulo">Fundos Icatu</span>
+      <span class="stat-valor">{{ dados.cards.n_icatu|default:"–" }}</span>
+    </div>
+    <div class="card stat">
+      <span class="stat-rotulo">PL total Icatu</span>
+      <span class="stat-valor">{{ dados.cards.pl_icatu|default:"–" }}</span>
+    </div>
+    <div class="card stat">
+      <span class="stat-rotulo">CDI no ano</span>
+      <span class="stat-valor">{{ dados.cards.cdi_ano|default:"–" }}</span>
+    </div>
+  </section>
+
+  {% if dados %}
+  <!-- Seção 1: Rentabilidade -->
+  <section class="card secao" data-secao>
+    <div class="secao-cabecalho">
+      <div>
+        <h2>Rentabilidade por classe</h2>
+        <p class="secao-sub">Classes XP ordenadas por PL. Linha da classe: média ponderada pelo PL atual. <span class="ast">*</span> histórico incompleto na janela.</p>
+      </div>
+    </div>
+    <div class="controles">
+      <input type="search" class="busca" placeholder="Buscar fundo…" data-busca aria-label="Buscar fundo">
+      <label class="toggle"><input type="checkbox" data-so-icatu><span class="toggle-trilho"></span>Somente classes com fundos Icatu</label>
+      <div class="controles-dir">
+        <button type="button" class="btn btn-contorno" data-expandir>Expandir tudo</button>
+        <button type="button" class="btn btn-contorno" data-recolher>Recolher tudo</button>
+      </div>
+    </div>
+    <div class="tabela-wrap">
+      <table class="tabela">
+        <thead>
+          <tr>
+            <th class="col-nome" data-tipo="txt">Fundo</th>
+            {% for chave, rotulo, _ in janelas %}
+              <th>{{ rotulo }}</th><th>% CDI</th>
+            {% endfor %}
+            <th data-tipo="txt">Início</th>
+            <th>PL atual</th>
+          </tr>
+        </thead>
+        {% for c in dados.classes %}
+        <tbody class="grupo{% if c.tem_icatu %} tem-icatu{% endif %}" data-grupo>
+          <tr class="linha-classe" data-toggle tabindex="0" aria-expanded="false">
+            <td class="col-nome">
+              <span class="seta" aria-hidden="true"></span>
+              <span class="classe-nome">{{ c.nome }}</span>
+              <span class="classe-conta">{{ c.n_fundos }} fundo{{ c.n_fundos|pluralize }}</span>
+              {% if c.tem_icatu %}<span class="ind-icatu" title="Classe com fundo Icatu"></span>{% endif %}
+            </td>
+            {% for j in c.janelas %}
+              <td class="num {{ j.r_sinal }}">{{ j.r_fmt }}</td>
+              <td class="num">{{ j.p_fmt }}</td>
+            {% endfor %}
+            <td class="num">–</td>
+            <td class="num">{{ c.pl_fmt }}</td>
+          </tr>
+          {% for f in c.fundos %}
+          <tr class="linha-fundo{% if f.is_icatu %} icatu{% endif %}" data-nome="{{ f.nome }} {{ f.cnpj }}">
+            <td class="col-nome" data-v="{{ f.nome }}">
+              <span class="fundo-nome" title="{{ f.cnpj_fmt }}">{{ f.nome }}</span>
+              {% if f.is_icatu %}<span class="badge">Icatu</span>{% endif %}
+              {% if f.gestor %}<span class="fundo-gestor">{{ f.gestor }}</span>{% endif %}
+            </td>
+            {% for j in f.janelas %}
+              <td class="num {{ j.r_sinal }}" data-v="{{ j.r|default_if_none:'' }}"{% if j.incompleto and j.r is not None %} title="fundo iniciou em {{ f.inicio_fmt }}"{% endif %}>
+                {{ j.r_fmt }}{% if j.incompleto and j.r is not None %}<span class="ast">*</span>{% endif %}{% if forloop.last %}<span class="sub">desde {{ f.inicio_fmt }}</span>{% endif %}
+              </td>
+              <td class="num" data-v="{{ j.p|default_if_none:'' }}">{{ j.p_fmt }}</td>
+            {% endfor %}
+            <td class="num" data-v="{{ f.inicio_iso }}">{{ f.inicio_fmt }}</td>
+            <td class="num" data-v="{{ f.pl|default_if_none:'' }}">{{ f.pl_fmt }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        {% endfor %}
+      </table>
+      <p class="vazio" data-vazio hidden>Nenhum fundo encontrado.</p>
+    </div>
+  </section>
+
+  <!-- Seção 2: Captação -->
+  <section class="card secao" data-secao>
+    <div class="secao-cabecalho">
+      <div>
+        <h2>Captação líquida por classe</h2>
+        <p class="secao-sub">Soma da captação líquida diária em cada janela, em R$ milhões.</p>
+      </div>
+    </div>
+    <div class="controles">
+      <input type="search" class="busca" placeholder="Buscar fundo…" data-busca aria-label="Buscar fundo">
+      <label class="toggle"><input type="checkbox" data-so-icatu><span class="toggle-trilho"></span>Somente classes com fundos Icatu</label>
+      <div class="controles-dir">
+        <button type="button" class="btn btn-contorno" data-expandir>Expandir tudo</button>
+        <button type="button" class="btn btn-contorno" data-recolher>Recolher tudo</button>
+      </div>
+    </div>
+    <div class="tabela-wrap">
+      <table class="tabela">
+        <thead>
+          <tr>
+            <th class="col-nome" data-tipo="txt">Fundo</th>
+            {% for chave, _, rotulo in janelas %}<th>{{ rotulo }}</th>{% endfor %}
+            <th>PL atual</th>
+          </tr>
+        </thead>
+        {% for c in dados.classes %}
+        <tbody class="grupo{% if c.tem_icatu %} tem-icatu{% endif %}" data-grupo>
+          <tr class="linha-classe" data-toggle tabindex="0" aria-expanded="false">
+            <td class="col-nome">
+              <span class="seta" aria-hidden="true"></span>
+              <span class="classe-nome">{{ c.nome }}</span>
+              <span class="classe-conta">{{ c.n_fundos }} fundo{{ c.n_fundos|pluralize }}</span>
+              {% if c.tem_icatu %}<span class="ind-icatu" title="Classe com fundo Icatu"></span>{% endif %}
+            </td>
+            {% for j in c.janelas %}<td class="num {{ j.c_sinal }}">{{ j.c_fmt }}</td>{% endfor %}
+            <td class="num">{{ c.pl_fmt }}</td>
+          </tr>
+          {% for f in c.fundos %}
+          <tr class="linha-fundo{% if f.is_icatu %} icatu{% endif %}" data-nome="{{ f.nome }} {{ f.cnpj }}">
+            <td class="col-nome" data-v="{{ f.nome }}">
+              <span class="fundo-nome" title="{{ f.cnpj_fmt }}">{{ f.nome }}</span>
+              {% if f.is_icatu %}<span class="badge">Icatu</span>{% endif %}
+              {% if f.gestor %}<span class="fundo-gestor">{{ f.gestor }}</span>{% endif %}
+            </td>
+            {% for j in f.janelas %}
+              <td class="num {{ j.c_sinal }}" data-v="{{ j.c|default_if_none:'' }}"{% if j.incompleto and j.c is not None %} title="fundo iniciou em {{ f.inicio_fmt }}"{% endif %}>
+                {{ j.c_fmt }}{% if j.incompleto and j.c is not None %}<span class="ast">*</span>{% endif %}
+              </td>
+            {% endfor %}
+            <td class="num" data-v="{{ f.pl|default_if_none:'' }}">{{ f.pl_fmt }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        {% endfor %}
+      </table>
+      <p class="vazio" data-vazio hidden>Nenhum fundo encontrado.</p>
+    </div>
+  </section>
+
+  <!-- Seção 3: Histórico -->
+  <section class="card secao" id="historico">
+    <div class="secao-cabecalho">
+      <div>
+        <h2>Histórico de rentabilidade acumulada</h2>
+        <p class="secao-sub">O acumulado recomeça do zero na data inicial escolhida. Até {{ max_fundos }} fundos; CDI sempre exibido.</p>
+      </div>
+    </div>
+    <div class="hist-controles">
+      <div class="seletor" data-seletor>
+        <div class="seletor-caixa" data-seletor-caixa>
+          <div class="chips" data-chips></div>
+          <input type="text" class="seletor-busca" placeholder="Adicionar fundo…" data-seletor-busca aria-label="Buscar fundo para o gráfico" autocomplete="off">
+        </div>
+        <div class="seletor-lista" data-seletor-lista hidden></div>
+      </div>
+      <div class="periodo">
+        <div class="periodo-rapido" role="group" aria-label="Período">
+          <button type="button" class="pill" data-periodo="3m">3M</button>
+          <button type="button" class="pill" data-periodo="6m">6M</button>
+          <button type="button" class="pill ativo" data-periodo="ano">Ano</button>
+          <button type="button" class="pill" data-periodo="tudo">Tudo</button>
+        </div>
+        <label class="campo-data">De <input type="date" data-inicio min="{{ dados.dt_min_iso }}" max="{{ dados.dt_ref_iso }}"></label>
+        <label class="campo-data">Até <input type="date" data-fim min="{{ dados.dt_min_iso }}" max="{{ dados.dt_ref_iso }}"></label>
+      </div>
+    </div>
+    <div class="grafico">
+      <canvas id="grafico-historico" aria-label="Gráfico de rentabilidade acumulada"></canvas>
+      <div class="grafico-carregando" data-carregando hidden><span class="spinner"></span>Carregando…</div>
+      <p class="grafico-erro" data-grafico-erro hidden></p>
+    </div>
+  </section>
+
+  {{ dados.fundos_selecao|json_script:"fundos-data" }}
+  <script id="config-data" type="application/json">{"dtRef": "{{ dados.dt_ref_iso }}", "dtMin": "{{ dados.dt_min_iso }}", "maxFundos": {{ max_fundos }}, "api": "{% url 'api_historico' %}"}</script>
+  {% endif %}
+</main>
+{% endlocalize %}
+
+{% if dados %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="{% static 'dashboard/app.js' %}"></script>
+{% endif %}
+</body>
+</html>

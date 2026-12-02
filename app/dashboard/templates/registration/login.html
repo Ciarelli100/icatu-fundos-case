@@ -1,0 +1,42 @@
+{% load static %}<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entrar · Análise de Fundos</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'dashboard/style.css' %}">
+</head>
+<body class="pagina-login">
+  <main class="login-card">
+    <div class="login-marca">
+      <img src="{% static 'dashboard/logo_icatu.png' %}" alt="Icatu Vanguarda" class="logo">
+    </div>
+    <div class="login-corpo">
+      <h1>Análise de Fundos</h1>
+      <p class="login-sub">Acesse com seu usuário e senha.</p>
+
+      {% if form.errors %}
+        <div class="login-erro" role="alert">Usuário ou senha incorretos. Confira os dados e tente novamente.</div>
+      {% endif %}
+
+      <form method="post" action="{% url 'login' %}" novalidate>
+        {% csrf_token %}
+        <label class="campo">
+          <span>Usuário</span>
+          <input type="text" name="username" autocomplete="username" autofocus required
+                 value="{{ form.username.value|default:'' }}">
+        </label>
+        <label class="campo">
+          <span>Senha</span>
+          <input type="password" name="password" autocomplete="current-password" required>
+        </label>
+        <input type="hidden" name="next" value="{{ next }}">
+        <button type="submit" class="btn btn-primario btn-bloco">Entrar</button>
+      </form>
+    </div>
+  </main>
+</body>
+</html>

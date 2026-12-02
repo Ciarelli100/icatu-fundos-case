@@ -1,0 +1,186 @@
+{% load static l10n %}<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fundos Icatu · Icatu Vanguarda</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'dashboard/style.css' %}">
+  <link rel="stylesheet" href="{% static 'dashboard/icatu.css' %}">
+</head>
+<body>
+{% localize off %}
+<header class="topo">
+  <div class="topo-inner">
+    <div class="topo-marca">
+      <img src="{% static 'dashboard/logo_icatu.png' %}" alt="Icatu Vanguarda" class="logo">
+      <span class="topo-divisor"></span>
+      <h1>Fundos Icatu</h1>
+    </div>
+    <div class="topo-direita">
+      {% if dt_ref_fmt %}<span class="topo-data">Dados até <strong>{{ dt_ref_fmt }}</strong></span>{% endif %}
+      <a href="{% url 'index' %}" class="btn btn-claro icatu-btn-link">Visão geral</a>
+      <span class="topo-usuario">{{ user.get_full_name|default:user.username }}</span>
+      <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-claro">Sair</button>
+      </form>
+    </div>
+  </div>
+</header>
+
+<main class="conteudo">
+  {% if erro %}
+    <div class="aviso" role="alert">{{ erro }}</div>
+  {% elif not mapa.linhas %}
+    <div class="aviso" role="alert">Nenhum fundo Icatu encontrado na base de dados.</div>
+  {% endif %}
+
+  {% if mapa.linhas %}
+  <!-- 4.1 Mapa de quartis -->
+  <section class="card secao">
+    <div class="secao-cabecalho">
+      <div>
+        <h2>Mapa de quartis dos fundos Icatu</h2>
+        <p class="secao-sub">Rentabilidade de cada fundo e quartil dentro da sua classe XP (1º = melhor). Clique numa linha para ver o detalhe.</p>
+      </div>
+    </div>
+
+    <div class="icatu-placar" aria-label="Placar de 12M">
+      <span class="icatu-placar-titulo">Placar 12M</span>
+      <span class="icatu-placar-item icatu-q1"><strong>{{ mapa.placar.q1 }}</strong> no 1º quartil</span>
+      <span class="icatu-placar-item icatu-q2"><strong>{{ mapa.placar.q2 }}</strong> no 2º</span>
+      <span class="icatu-placar-item icatu-q3"><strong>{{ mapa.placar.q3 }}</strong> no 3º</span>
+      <span class="icatu-placar-item icatu-q4"><strong>{{ mapa.placar.q4 }}</strong> no 4º</span>
+      {% if mapa.placar.outros %}<span class="icatu-placar-item icatu-qx"><strong>{{ mapa.placar.outros }}</strong> sem ranking</span>{% endif %}
+    </div>
+
+    <div class="tabela-wrap icatu-wrap-auto">
+      <table class="tabela icatu-tabela icatu-mapa">
+        <thead>
+          <tr>
+            <th class="col-nome">Fundo</th>
+            {% for chave, rotulo in janelas %}<th class="icatu-centro">{{ rotulo }}</th>{% endfor %}
+            <th class="icatu-esq">Classe XP</th>
+            <th>PL atual</th>
+            <th>Nº de pares</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for l in mapa.linhas %}
+          <tr class="icatu-mapa-linha" data-cnpj="{{ l.cnpj }}" tabindex="0">
+            <td class="col-nome"><span class="fundo-nome">{{ l.nome }}</span></td>
+            {% for c in l.celulas %}
+            <td class="icatu-celula icatu-{{ c.status }}" title="{{ c.janela }}: {{ c.titulo }}">
+              <span class="icatu-celula-valor">{{ c.rentab_fmt }}</span>
+              <span class="icatu-celula-q">{% if c.quartil %}{{ c.quartil }}º Q{% elif c.status == 'fora' %}fora do ranking{% elif c.status == 'pequeno' %}grupo pequeno{% else %}–{% endif %}</span>
+            </td>
+            {% endfor %}
+            <td class="icatu-esq">{{ l.classe }}</td>
+            <td class="num">{{ l.pl_fmt }}</td>
+            <td class="num">{{ l.n_pares }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="icatu-legenda">
+      <span><i class="icatu-q1"></i>1º quartil</span>
+      <span><i class="icatu-q2"></i>2º</span>
+      <span><i class="icatu-q3"></i>3º</span>
+      <span><i class="icatu-q4"></i>4º</span>
+      <span><i class="icatu-qx"></i>sem ranking</span>
+    </div>
+  </section>
+
+  <!-- 4.2 Detalhe -->
+  <section class="card secao icatu-detalhe" id="detalhe">
+    <div class="icatu-controles">
+      <label class="icatu-campo">
+        <span>Fundo Icatu</span>
+        <select data-fundo></select>
+      </label>
+      <div class="icatu-campo">
+        <span>Grupo de pares</span>
+        <div class="periodo-rapido" role="group" aria-label="Grupo de pares">
+          {% for chave, rotulo in grupos.items %}<button type="button" class="pill" data-grupo="{{ chave }}">{{ rotulo }}</button>{% endfor %}
+        </div>
+      </div>
+      <div class="icatu-campo">
+        <span>Janela</span>
+        <div class="periodo-rapido" role="group" aria-label="Janela">
+          {% for chave, rotulo in janelas %}<button type="button" class="pill" data-janela="{{ chave }}">{{ rotulo }}</button>{% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="icatu-info" data-info></div>
+    <div class="icatu-alertas" data-alertas></div>
+
+    <div class="icatu-corpo">
+      <div class="icatu-cards" data-cards></div>
+
+      <div class="icatu-bloco">
+        <h3>Posição no grupo · rentabilidade</h3>
+        <p class="secao-sub">Cada ponto é um fundo do grupo elegível na janela. Linhas: mediana (contínua) e P25/P75 (tracejadas).</p>
+        <div class="icatu-grafico icatu-grafico-regua"><canvas data-regua aria-label="Régua de posição"></canvas></div>
+      </div>
+
+      <div class="icatu-duas">
+        <div class="icatu-bloco">
+          <h3>Risco × retorno</h3>
+          <p class="secao-sub">Volatilidade anualizada × rentabilidade da janela. Linhas nas medianas do grupo.</p>
+          <div class="icatu-grafico"><canvas data-scatter aria-label="Risco e retorno"></canvas></div>
+        </div>
+        <div class="icatu-bloco">
+          <h3>Rentabilidade acumulada</h3>
+          <p class="secao-sub" data-acum-sub>Fundo × mediana dos acumulados dos pares × CDI, recomeçando do zero no início da janela.</p>
+          <div class="icatu-grafico"><canvas data-acumulado aria-label="Rentabilidade acumulada"></canvas></div>
+        </div>
+      </div>
+
+      <div class="icatu-bloco">
+        <div class="icatu-bloco-cab">
+          <div>
+            <h3>Pares do grupo</h3>
+            <p class="secao-sub">Ordenado por rentabilidade na janela. Clique no cabeçalho para reordenar.</p>
+          </div>
+          <button type="button" class="btn btn-contorno" data-ver-todos>Ver todos</button>
+        </div>
+        <div class="tabela-wrap icatu-wrap-auto">
+          <table class="tabela icatu-tabela icatu-pares">
+            <thead>
+              <tr>
+                <th data-col="pos">Posição</th>
+                <th class="col-nome" data-col="nome" data-tipo="txt">Fundo</th>
+                <th class="icatu-esq" data-col="gestor" data-tipo="txt">Gestora</th>
+                <th data-col="rentab">Rentab.</th>
+                <th data-col="pct_cdi">% CDI</th>
+                <th data-col="vol">Vol.</th>
+                <th data-col="sharpe">Sharpe</th>
+                <th data-col="dd">Máx. DD</th>
+                <th data-col="pl">PL atual</th>
+              </tr>
+            </thead>
+            <tbody data-pares></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="icatu-carregando" data-carregando hidden><span class="spinner"></span>Carregando…</div>
+    </div>
+  </section>
+
+  {{ config|json_script:"icatu-config" }}
+  {% endif %}
+</main>
+{% endlocalize %}
+
+{% if mapa.linhas %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="{% static 'dashboard/icatu.js' %}"></script>
+{% endif %}
+</body>
+</html>
