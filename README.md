@@ -44,7 +44,7 @@ A gold é sincronizada para o **Lakebase** (Postgres gerenciado do Databricks) c
 
 O pipeline roda num **Databricks Job** (`pipeline_fundos_cvm`) com 5 tarefas em sequência, todas em compute serverless. Uma tarefa só começa se a anterior terminou com sucesso. Assim, se a gold falhar, o Postgres continua com a última versão válida.
 
-![Execução do Job pipeline_fundos_cvm](docs/pipeline_job.png)
+![Execução do Job pipeline_fundos_cvm](pipeline_job.png)
 
 | Tarefa | Tipo | O que faz |
 |---|---|---|
