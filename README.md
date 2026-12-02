@@ -40,6 +40,24 @@ A gold é sincronizada para o **Lakebase** (Postgres gerenciado do Databricks) c
 
 ---
 
+## Orquestração
+
+O pipeline roda num **Databricks Job** (`pipeline_fundos_cvm`) com 5 tarefas em sequência, todas em compute serverless. Uma tarefa só começa se a anterior terminou com sucesso. Assim, se a gold falhar, o Postgres continua com a última versão válida.
+
+![Execução do Job pipeline_fundos_cvm](docs/pipeline_job.png)
+
+| Tarefa | Tipo | O que faz |
+|---|---|---|
+| `01_bronze` | Notebook | Ingere os arquivos novos e reprocessa os 2 meses mais recentes do volume |
+| `02_silver` | Notebook | Reconstrói as silvers do informe diário e da classificação |
+| `03_cdi` | Notebook | Atualiza o CDI diário pela API do Banco Central |
+| `04_gold` | Notebook | Reconstrói a série diária consolidada por fundo |
+| `05_sync_lakebase` | Pipeline (Database Table Sync) | Replica a gold para o Lakebase (full refresh) |
+
+Todas as etapas são idempotentes: rodar o Job de novo, sem arquivos novos, gera o mesmo resultado.
+
+---
+
 ## Estrutura do repositório
 
 ```
@@ -48,7 +66,9 @@ A gold é sincronizada para o **Lakebase** (Postgres gerenciado do Databricks) c
 │   ├── 02_silver.py     # tipagem, padronização, deduplicação e flags
 │   ├── 03_cdi.py        # CDI diário (API SGS do Banco Central)
 │   └── 04_gold.py       # série diária consolidada por fundo
-└── app/                 # aplicação Django (painel)
+├── app/                 # aplicação Django (painel)
+└── docs/
+    └── pipeline_job.png # execução do Job no Databricks
 ```
 
 Os notebooks estão no **formato source do Databricks** (`.py`). Para usar, importe-os no workspace ou clone o repositório via *Git folder*. A ordem de execução é a da numeração.
@@ -86,8 +106,8 @@ Os notebooks estão no **formato source do Databricks** (`.py`). Para usar, impo
 1. Crie os volumes `workspace.default.raw_files_cota` e `workspace.default.raw_files_fundos`.
 2. Coloque em `raw_files_cota` os arquivos mensais `inf_diario_fi_YYYYMM.csv`, disponíveis em [dados.cvm.gov.br](https://dados.cvm.gov.br/dataset/fi-doc-inf_diario).
 3. Coloque a planilha de classificação em `raw_files_fundos` (não incluída no repositório, ver *Dados*).
-4. Rode os notebooks na ordem: `01_bronze` → `02_silver` → `03_cdi` → `04_gold`.
-5. Crie a *synced table* de `gold_retorno_diario` num projeto Lakebase, com a chave primária `(cnpj, dt)` e o modo On-demand. Depois de cada execução da gold, sincronize.
+4. Crie a *synced table* de `gold_retorno_diario` num projeto Lakebase, com a chave primária `(cnpj, dt)` e o modo On-demand.
+5. Crie o Job com as 5 tarefas da seção [Orquestração](#orquestração) e execute (manualmente ou com agendamento diário). Alternativa: rode os notebooks na ordem `01` → `04` e sincronize a synced table manualmente.
 
 ### Aplicação Django
 ```bash
@@ -124,7 +144,7 @@ Nenhum arquivo de dados nem credencial é versionado (ver `.gitignore`).
 
 ## Próximos passos
 
-- Orquestrar o pipeline num **Databricks Job** (download da CVM → bronze → silver → CDI → gold → sync do Lakebase).
+- Automatizar o download dos arquivos da CVM como primeira tarefa do Job. Hoje os CSVs são colocados no volume manualmente.
 - Na bronze, detectar arquivos alterados pela data de modificação, e não só os 2 últimos meses.
 - Separar as camadas em schemas próprios (`bronze`, `silver`, `gold`).
 - Carregar o histórico desde 2023 para janelas de 24 e 36 meses.
